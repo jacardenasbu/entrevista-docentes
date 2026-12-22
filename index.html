@@ -10,7 +10,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Archivo Narrow",Archivo,Arial,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
 h2{font-size:27px;margin-bottom:18px}p{margin:0}
-input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 11px;width:100%;min-height:44px}
+input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 11px;width:100%;min-height:44px}
 textarea{resize:vertical;min-height:92px;display:block}
 button{font:inherit;font-weight:600;min-height:44px;padding:9px 16px;border-radius:4px;border:1px solid var(--acc);background:none;color:var(--acc);cursor:pointer}
 button.pri{background:var(--acc);color:var(--on)}button:hover{filter:brightness(1.12)}
@@ -33,10 +33,11 @@ section{padding:34px 0;border-bottom:1px solid var(--hair)}section:last-of-type{
 <main><form id="form" autocomplete="off" novalidate>
 <section><h2>Aspirante y entrevista</h2><div class="g">
 <div class="f"><label for="escuela">Escuela</label><input id="escuela" maxlength="110"></div>
-<div class="f"><label for="programa">Programa académico</label><input id="programa" maxlength="200"></div>
+<div class="f"><label for="programa">Programa académico</label><select id="programa"><option value="">Elija el programa</option><option>TÉCNICO PROFESIONAL EN SEGURIDAD Y PROTECCIÓN A PERSONAS</option><option>ESPECIALIZACIÓN TÉCNICA PROFESIONAL EN ESTUDIOS DE NIVELES DE RIESGO</option><option>TECNOLOGÍA EN DERECHOS HUMANOS Y GESTIÓN COMUNITARIA</option></select></div>
 <div class="f h"><label for="lugar">Lugar de la entrevista</label><input id="lugar" maxlength="120"></div>
 <div class="f h"><label for="fecha">Fecha</label><input id="fecha" type="date"></div>
-<div class="f"><label for="nombre">Nombres y apellidos del aspirante</label><input id="nombre" maxlength="120"><p class="hint">Como aparece en su documento de identidad.</p></div>
+<div class="f"><label for="nombre" id="l-nombre">Nombres y apellidos del aspirante</label><select id="lista" aria-labelledby="l-nombre" style="margin-bottom:8px" hidden></select><input id="nombre" maxlength="120" aria-describedby="h-nombre"><p class="hint" id="h-nombre">Como aparece en su documento de identidad.</p>
+<div class="row" style="margin-top:10px;align-items:center"><button type="button" id="cargar">Cargar listado</button><button type="button" id="quitar" hidden>Quitar listado</button><input type="file" id="xls" accept=".xlsx" aria-label="Archivo de Excel con el listado" hidden></div><p class="hint" id="m-lista" role="status" style="margin-top:8px"></p></div>
 </div></section>
 <section id="s-nivel"><h2>Información académica</h2><div class="f"><b>Nivel educativo: marque todos los que tenga</b><div class="op" id="niveles" tabindex="-1"></div></div></section>
 <section><h2>Información laboral</h2><div class="g">
@@ -480,12 +481,49 @@ const fmt=n=>n==null?"":(n/100).toFixed(n%10?2:1).replace(".",",");
 const cat=n=>n>=450?"E":n>=400?"B":n>=300?"A":"D"; // solo alcanza el nivel quien llega a su mínimo
 const mean=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
 const good=n=>n!=null&&!isNaN(n);
-const manual=new Set(),inputs=[...document.querySelectorAll("#form input,#form textarea")];
+const manual=new Set(),inputs=[...document.querySelectorAll("#form input:not([type=file]),#form textarea,#programa")];
 let R={};
-const DEF={escuela:"Escuela de Policía en Protección y Servicios Especiales"};
+const DEF={escuela:"Escuela de Policía en Protección y Servicios Especiales",lugar:"VIRTUAL"};
+// Listado de aspirantes: se lee en este equipo y solo se guardan programa y nombre
+const LK=KEY+"-lista",PROG=[...$("programa").options].slice(1).map(o=>o.value);
+const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();
+let LISTA=null,otro=false;try{LISTA=JSON.parse(localStorage.getItem(LK))}catch{}
+const deProg=()=>LISTA?.[PROG.indexOf($("programa").value)]||[];
+function pinta(){const s=$("lista"),n=$("nombre"),p=$("programa").value,a=deProg();$("quitar").hidden=!LISTA;$("cargar").textContent=LISTA?"Cambiar listado":"Cargar listado";
+ s.hidden=!LISTA;$("l-nombre").htmlFor=LISTA?"lista":"nombre";
+ if(!LISTA){n.hidden=false;$("m-lista").textContent="Elija el Excel de aspirantes (hoja seleccion). Se lee en este equipo; no se envía a internet.";return}
+ $("m-lista").textContent=`Listado cargado: ${LISTA.reduce((t,x)=>t+x.length,0)} opciones en ${LISTA.filter(x=>x.length).length} programas. Los nombres quedan guardados en este navegador hasta que pulse Quitar listado.`;
+ s.replaceChildren(new Option(p?"Elija el aspirante":"Elija primero el programa",""),...a.map(x=>new Option(x,x)),new Option("Otro: escribir el nombre","*"));s.disabled=!p;
+ const en=a.includes(n.value);if(n.value&&!en)otro=true;s.value=en?n.value:otro&&p?"*":"";n.hidden=s.value!="*"&&!n.value||en}
+function elige(id){const n=$("nombre");if(id=="programa"){if(LISTA&&LISTA.some(x=>x.includes(n.value))&&!deProg().includes(n.value))n.value="";if(!n.value)otro=false}
+ else{const v=$("lista").value;otro=v=="*";n.value=otro?"":v}
+ pinta();if(id=="lista"&&otro)n.focus()}
+async function leeXlsx(file){
+ const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer),F={};let e=b.length-22;while(e>=0&&d.getUint32(e,true)!=0x06054b50)e--;if(e<0)throw Error("tipo");
+ for(let i=0,p=d.getUint32(e+16,true),c=d.getUint16(e+10,true);i<c;i++){const nl=d.getUint16(p+28,true);F[new TextDecoder().decode(b.subarray(p+46,p+46+nl))]=[d.getUint16(p+10,true),d.getUint32(p+20,true),d.getUint32(p+42,true)];p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true)}
+ const xml=async k=>{const f=F[k];if(!f)return null;const o=f[2]+30+d.getUint16(f[2]+26,true)+d.getUint16(f[2]+28,true),raw=b.subarray(o,o+f[1]);
+  return new DOMParser().parseFromString(f[0]?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text():new TextDecoder().decode(raw),"application/xml")};
+ const T=(n,t)=>[...n.getElementsByTagNameNS("*",t)],tx=n=>T(n,"t").filter(x=>x.parentNode.localName!="rPh").map(x=>x.textContent).join("");
+ const wb=await xml("xl/workbook.xml"),rel=await xml("xl/_rels/workbook.xml.rels");if(!wb||!rel)throw Error("tipo");
+ const h=T(wb,"sheet").find(s=>norm(s.getAttribute("name"))=="SELECCION");if(!h)throw Error("hoja");
+ const id=[...h.attributes].find(a=>a.localName=="id"&&a.name!="id").value,g=T(rel,"Relationship").find(r=>r.getAttribute("Id")==id).getAttribute("Target");
+ const sh=await xml(g[0]=="/"?g.slice(1):"xl/"+g),ssx=await xml("xl/sharedStrings.xml"),ss=ssx?T(ssx,"si").map(tx):[];
+ const rows=T(sh,"row").map(r=>{const o={};T(r,"c").forEach(c=>{const v=T(c,"v")[0]?.textContent,y=c.getAttribute("t");o[c.getAttribute("r").replace(/\d/g,"")]=y=="s"?ss[+v]:y=="inlineStr"?tx(c):v??""});return o});
+ const col=(r,re)=>Object.keys(r).find(k=>re.test(norm(r[k])));
+ const hi=rows.findIndex(r=>col(r,/^NOMBRE PROGRAMA/)&&col(r,/NOMBRES?.*ASPIRANTE/));if(hi<0)throw Error("col");
+ const cp=col(rows[hi],/^NOMBRE PROGRAMA/),cn=col(rows[hi],/NOMBRES?.*ASPIRANTE/),cc=col(rows[hi],/^CEDULA/),per=new Map;
+ for(const r of rows.slice(hi+1)){const n=norm(r[cn]);if(!n)continue;const i=PROG.findIndex(p=>norm(r[cp]).startsWith(norm(p)));if(i<0)continue;
+  const ced=cc?String(r[cc]??"").replace(/\D/g,""):"",k=ced||n,o=per.get(k)||{n:{},p:new Set};const N=String(r[cn]).normalize("NFC").toUpperCase().replace(/\s+/g," ").trim();o.n[N]=(o.n[N]||0)+1;o.p.add(i);per.set(k,o)}
+ const L=PROG.map(()=>new Map);for(const o of per.values()){const n=Object.entries(o.n).sort((a,b)=>b[1]-a[1])[0][0];o.p.forEach(i=>L[i].has(norm(n))||L[i].set(norm(n),n))}
+ const out=L.map(m=>[...m.values()].sort((a,b)=>a.localeCompare(b,"es")));if(!out.some(x=>x.length))throw Error("vacio");return out}
+$("cargar").onclick=()=>$("xls").click();
+$("xls").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{LISTA=await leeXlsx(f);let ok=true;try{localStorage.setItem(LK,JSON.stringify(LISTA))}catch{ok=false}otro=false;pinta();save();if(!ok)$("m-lista").textContent="Listado cargado solo por ahora: este navegador no permite guardarlo."}
+ catch(x){console.error(x);$("m-lista").textContent={hoja:"El Excel no tiene una hoja llamada seleccion.",col:"En la hoja seleccion no aparecen las columnas Nombre Programa y APELLIDOS Y NOMBRES ASPIRANTE.",vacio:"La hoja seleccion no tiene aspirantes de los tres programas."}[x.message]||"No se pudo leer el archivo. Debe ser un Excel .xlsx sin contraseña."}};
+$("quitar").onclick=()=>{LISTA=null;otro=false;try{localStorage.removeItem(LK)}catch{}pinta()};
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,"0")).join("-")};
 const get=()=>({v:Object.fromEntries(inputs.map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value])),m:[...manual]});
-const set=s=>{manual.clear();(s.m||[]).forEach(x=>manual.add(x));inputs.forEach(e=>{const v=s.v[e.id];if(/checkbox|radio/.test(e.type))e.checked=!!v;else e.value=v??""});calc()};
+const set=s=>{manual.clear();(s.m||[]).forEach(x=>manual.add(x));inputs.forEach(e=>{const v=s.v[e.id];if(/checkbox|radio/.test(e.type))e.checked=!!v;else e.value=v??""});pinta();calc()};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(get()))}catch{}window.claude?.hot?.snapshot?.(get)};
 function mark(id,k){const n=num($(id).value),s=$(k),bad=Number.isNaN(n);$(id).classList.toggle("bad",bad);$(id).setAttribute("aria-invalid",bad);s.className="k "+(bad?"X":good(n)?cat(n):"");s.textContent=bad?"Escriba un valor de 0 a 5":good(n)?CAT[cat(n)]:"";return good(n)?n:null}
 function calc(){
@@ -500,11 +538,11 @@ function calc(){
 $("form").addEventListener("submit",e=>e.preventDefault());
 $("form").addEventListener("input",e=>{const id=e.target.id;if(/^c\d$/.test(id))e.target.value.trim()?manual.add(id):manual.delete(id);
  if(/^c\d$/.test(id)&&!manual.has(id)){const v=e.target;R.hold=v}
- calc();if(R.hold){R.hold.select();R.hold=null}save();$("msg").textContent=""});
+ if(id=="programa"||id=="lista")elige(id);calc();if(R.hold){R.hold.select();R.hold=null}save();$("msg").textContent=""});
 
 const txt=i=>$(i).value.trim(),yn=k=>$(k+"-si").checked?"si":$(k+"-no").checked?"no":"";
 function missing(){const o=[],t=(id,l)=>txt(id)||o.push([l,id]);
- t("escuela","Escuela");t("programa","Programa académico");t("lugar","Lugar de la entrevista");t("fecha","Fecha");t("nombre","Nombre del aspirante");
+ t("escuela","Escuela");t("programa","Programa académico");t("lugar","Lugar de la entrevista");t("fecha","Fecha");txt("nombre")||o.push(["Nombre del aspirante",$("nombre").hidden?($("lista").disabled?"programa":"lista"):"nombre"]);
  if(!NIV.some(([k])=>$("n-"+k).checked))o.push(["Nivel educativo","n-doc"]);
  t("disp","Disponibilidad de tiempo");
  const y=k=>yn(k)||o.push([YN[k],k+"-si"]);y("estado");y("invest");if(yn("invest")!="no")t("tiempo","Tiempo que dedicaría a investigación");y("politicas");y("grupos");
@@ -590,7 +628,7 @@ $("miss").onclick=e=>{const g=e.target.dataset.go;if(!g)return;$("dlg").close();
 $("back").onclick=()=>$("dlg").close();$("anyway").onclick=()=>{$("dlg").close();download()};
 $("copy").onclick=()=>navigator.clipboard.writeText(fmt(R.f)).then(()=>$("msg").textContent="Calificación copiada.",()=>$("msg").textContent="No se pudo copiar: "+fmt(R.f));
 $("new").onclick=()=>$("dn").showModal();$("no").onclick=()=>$("dn").close();
-$("yes").onclick=()=>{const v=get().v,k={};["escuela","programa","lugar","fecha","e1","e2","e3"].forEach(i=>k[i]=v[i]);$("dn").close();set({v:k});save();$("msg").textContent="Formulario limpio.";scrollTo(0,0)};
-const start=s=>{let v=s?.v?s:null;if(!v)try{v=JSON.parse(localStorage.getItem(KEY))}catch{}set(v?.v?v:{v:{...DEF,fecha:today()}})};
+$("yes").onclick=()=>{const v=get().v,k={};["escuela","programa","lugar","fecha","e1","e2","e3"].forEach(i=>k[i]=v[i]);$("dn").close();otro=false;set({v:k});save();$("msg").textContent="Formulario limpio.";scrollTo(0,0)};
+const start=s=>{let v=s?.v?s:null;if(!v)try{v=JSON.parse(localStorage.getItem(KEY))}catch{}if(v?.v&&!v.v.lugar)v.v.lugar=DEF.lugar;set(v?.v?v:{v:{...DEF,fecha:today()}})};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }</script></body></html>
