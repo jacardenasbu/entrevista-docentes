@@ -36,7 +36,7 @@ section{padding:34px 0;border-bottom:1px solid var(--hair)}section:last-of-type{
 <div class="f"><label for="programa">Programa académico</label><select id="programa"><option value="">Elija el programa</option><option>TÉCNICO PROFESIONAL EN SEGURIDAD Y PROTECCIÓN A PERSONAS</option><option>ESPECIALIZACIÓN TÉCNICA PROFESIONAL EN ESTUDIOS DE NIVELES DE RIESGO</option><option>TECNOLOGÍA EN DERECHOS HUMANOS Y GESTIÓN COMUNITARIA</option></select></div>
 <div class="f h"><label for="lugar">Lugar de la entrevista</label><input id="lugar" maxlength="120"></div>
 <div class="f h"><label for="fecha">Fecha</label><input id="fecha" type="date"></div>
-<div class="f"><label for="nombre" id="l-nombre">Nombres y apellidos del aspirante</label><select id="lista" aria-labelledby="l-nombre" style="margin-bottom:8px" hidden></select><input id="nombre" maxlength="120" aria-describedby="h-nombre"><p class="hint" id="h-nombre">Como aparece en su documento de identidad.</p>
+<div class="f"><label for="lista" id="l-nombre">Nombres y apellidos del aspirante</label><select id="lista" aria-labelledby="l-nombre" style="margin-bottom:8px"></select><input id="nombre" maxlength="120" aria-label="Escriba el nombre del aspirante" placeholder="Escriba nombres y apellidos" aria-describedby="h-nombre"><p class="hint" id="h-nombre">Como aparece en su documento de identidad.</p>
 <div class="row" style="margin-top:10px;align-items:center"><button type="button" id="cargar">Cargar listado</button><button type="button" id="quitar" hidden>Quitar listado</button><input type="file" id="xls" accept=".xlsx" aria-label="Archivo de Excel con el listado" hidden></div><p class="hint" id="m-lista" role="status" style="margin-top:8px"></p></div>
 </div></section>
 <section id="s-nivel"><h2>Información académica</h2><div class="f"><b>Nivel educativo: marque todos los que tenga</b><div class="op" id="niveles" tabindex="-1"></div></div></section>
@@ -490,11 +490,11 @@ const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUp
 let LISTA=null,otro=false;try{LISTA=JSON.parse(localStorage.getItem(LK))}catch{}
 const deProg=()=>LISTA?.[PROG.indexOf($("programa").value)]||[];
 function pinta(){const s=$("lista"),n=$("nombre"),p=$("programa").value,a=deProg();$("quitar").hidden=!LISTA;$("cargar").textContent=LISTA?"Cambiar listado":"Cargar listado";
- s.hidden=!LISTA;$("l-nombre").htmlFor=LISTA?"lista":"nombre";
- if(!LISTA){n.hidden=false;$("m-lista").textContent="Elija el Excel de aspirantes (hoja seleccion). Se lee en este equipo; no se envía a internet.";return}
- $("m-lista").textContent=`Listado cargado: ${LISTA.reduce((t,x)=>t+x.length,0)} opciones en ${LISTA.filter(x=>x.length).length} programas. Los nombres quedan guardados en este navegador hasta que pulse Quitar listado.`;
- s.replaceChildren(new Option(p?"Elija el aspirante":"Elija primero el programa",""),...a.map(x=>new Option(x,x)),new Option("Otro: escribir el nombre","*"));s.disabled=!p;
- const en=a.includes(n.value);if(n.value&&!en)otro=true;s.value=en?n.value:otro&&p?"*":"";n.hidden=s.value!="*"&&!n.value||en}
+ $("cargar").classList.toggle("pri",!LISTA);
+ if(!LISTA)$("m-lista").textContent="Pulse Cargar listado y elija el Excel de aspirantes (hoja seleccion). Se lee en este equipo; no se envía a internet.";
+ else $("m-lista").textContent=`Listado cargado: ${LISTA.reduce((t,x)=>t+x.length,0)} opciones en ${LISTA.filter(x=>x.length).length} programas. Los nombres quedan guardados en este navegador hasta que pulse Quitar listado.`;
+ s.replaceChildren(new Option(!LISTA?"Primero pulse Cargar listado":p?"Elija el aspirante":"Elija primero el programa",""),...a.map(x=>new Option(x,x)),new Option("Otro: escribir el nombre","*"));s.disabled=!!LISTA&&!p;
+ const en=a.includes(n.value);if(n.value&&!en)otro=true;s.value=en?n.value:otro&&!s.disabled?"*":"";n.hidden=s.value!="*"&&!n.value||en}
 function elige(id){const n=$("nombre");if(id=="programa"){if(LISTA&&LISTA.some(x=>x.includes(n.value))&&!deProg().includes(n.value))n.value="";if(!n.value)otro=false}
  else{const v=$("lista").value;otro=v=="*";n.value=otro?"":v}
  pinta();if(id=="lista"&&otro)n.focus()}
